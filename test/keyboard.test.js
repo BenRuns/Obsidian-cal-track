@@ -40,9 +40,10 @@ test('an area that starts above the screen does not make the scroll overshoot', 
   );
 });
 
-test('a field already near the top of the area is not scrolled further', () => {
+test('a field at the keyboard edge but already near the top of the area is not scrolled', () => {
+  // On a short screen the area itself starts just above the keyboard.
   assert.equal(
-    scrollForField({ fieldTop: 420, fieldBottom: 460, areaTop: 400, viewTop: 0, keyboardTop: 400 }),
+    scrollForField({ fieldTop: 380, fieldBottom: 420, areaTop: 360, viewTop: 0, keyboardTop: 400 }),
     0,
   );
 });
