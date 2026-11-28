@@ -31,6 +31,7 @@ import { calorieEstimate, exerciseFor } from './exercise.js';
 import { displayName, makeCustomFood, nutrientsFor } from './food.js';
 import { newFileLines, parseFoodFile, removeFood, upsertFood, withPortion } from './foodfile.js';
 import { goalFor, guidanceFor, REFRESH_EVENT } from './guidance.js';
+import { keyboardTop, scrollForField } from './keyboard.js';
 import {
   appendEntry,
   DECIMALS,
@@ -530,31 +531,67 @@ function fitAboveKeyboard(modal) {
     const covered = vv ? Math.max(0, window.innerHeight - vv.height - vv.offsetTop) : 0;
     containerEl.setCssProps({ '--cal-track-keyboard': `${Math.round(covered)}px` });
   };
-  /** @type {number | undefined} */
-  let timer;
+  /** @type {number[]} */
+  let timers = [];
+  const clearTimers = () => {
+    for (const t of timers) window.clearTimeout(t);
+    timers = [];
+  };
   /** @param {FocusEvent} e */
   const onFocus = (e) => {
     const el = e.target;
     if (!(el instanceof HTMLElement) || !el.matches(TYPING_FIELDS)) return;
-    modalEl.addClass('cal-track-typing');
-    // Once the keyboard is up (it animates in), bring the field to the top.
-    window.clearTimeout(timer);
-    timer = window.setTimeout(() => {
-      fit();
-      scrollToTop(el);
-    }, 300);
+    // Once the keyboard is up and the modal has finished sliding in (both
+    // animate), add room below the content only for a field the keyboard
+    // covers, and bring it up. A field clear of the keyboard (the search box,
+    // a portion's amount) gets no room, so iOS has nothing to scroll it away
+    // into. Deciding at focus would measure a modal that's still sliding in,
+    // where every field looks low. Check again a little later in case iOS
+    // scrolled after that.
+    clearTimers();
+    timers = [
+      window.setTimeout(() => {
+        fit();
+        const { field, keyboard } = measure(el);
+        modalEl.toggleClass('cal-track-typing', field.bottom > keyboard);
+        bringIntoView(el, { down: true });
+      }, 300),
+      window.setTimeout(() => bringIntoView(el, { down: false }), 700),
+    ];
+  };
+  /** @param {HTMLElement} el */
+  const measure = (el) => {
+    const viewTop = vv?.offsetTop ?? 0;
+    const keyboard = keyboardTop({
+      innerHeight: window.innerHeight,
+      viewTop,
+      viewHeight: vv?.height ?? window.innerHeight,
+    });
+    return { field: el.getBoundingClientRect(), viewTop, keyboard };
   };
   // Scrolls only the modal's own scrolling area. scrollIntoView would also
   // scroll Obsidian's page behind it, pushing the whole modal (and its close
-  // button) up under the status bar.
-  /** @param {HTMLElement} el */
-  const scrollToTop = (el) => {
+  // button) up under the status bar. down: false only brings back a field
+  // that went off the top, so a smooth scroll still under way isn't doubled.
+  /**
+   * @param {HTMLElement} el
+   * @param {{ down: boolean }} options
+   */
+  const bringIntoView = (el, { down }) => {
+    if (activeDocument.activeElement !== el) return;
     let box = el.parentElement;
     while (box && box !== modalEl && !scrolls(box)) box = box.parentElement;
     const area = box && modalEl.contains(box) ? box : modalEl;
-    // Room for the label above the field.
-    const offset = el.getBoundingClientRect().top - area.getBoundingClientRect().top - 48;
-    if (offset > 0) area.scrollTo({ top: area.scrollTop + offset, behavior: 'smooth' });
+    const { field, viewTop, keyboard } = measure(el);
+    const offset = scrollForField({
+      fieldTop: field.top,
+      fieldBottom: field.bottom,
+      areaTop: area.getBoundingClientRect().top,
+      viewTop,
+      keyboardTop: keyboard,
+    });
+    if (offset < 0 || (down && offset > 0))
+      area.scrollTo({ top: area.scrollTop + offset, behavior: 'smooth' });
   };
   // Focus moving from one field to the next fires focusout then focusin, so
   // wait a moment before deciding the keyboard is gone.
@@ -577,7 +614,7 @@ function fitAboveKeyboard(modal) {
   modalEl.addEventListener('focusout', onBlur);
   fit();
   return () => {
-    window.clearTimeout(timer);
+    clearTimers();
     vv?.removeEventListener('resize', fit);
     vv?.removeEventListener('scroll', fit);
     modalEl.removeEventListener('focusin', onFocus);
@@ -631,6 +668,7 @@ class FoodSearchModal extends CalTrackModal {
   onOpen() {
     const { contentEl } = this;
     this.titleEl.setText('Look up food');
+    this.modalEl.addClass('cal-track-search-modal');
     contentEl.addClass('cal-track-search');
 
     const row = contentEl.createDiv({ cls: 'cal-track-search-row' });
