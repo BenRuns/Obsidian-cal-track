@@ -631,6 +631,7 @@ class FoodSearchModal extends CalTrackModal {
   onOpen() {
     const { contentEl } = this;
     this.titleEl.setText('Look up food');
+    this.modalEl.addClass('cal-track-search-modal');
     contentEl.addClass('cal-track-search');
 
     const row = contentEl.createDiv({ cls: 'cal-track-search-row' });
