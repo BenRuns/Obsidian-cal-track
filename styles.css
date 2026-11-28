@@ -326,3 +326,33 @@
   max-height: none;
   overflow-y: visible;
 }
+
+/* Look up food: the search fields stay at the top and only the list below
+   them scrolls, so you can search again without scrolling back up. */
+.cal-track-modal-container .modal.cal-track-search-modal {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.cal-track-modal-container .modal.cal-track-search-modal > .modal-header,
+.cal-track-modal-container .modal.cal-track-search-modal .cal-track-search-row,
+.cal-track-modal-container .modal.cal-track-search-modal .cal-track-status {
+  flex: none;
+}
+
+.cal-track-modal-container .modal.cal-track-search-modal .modal-content {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  /* The fields never move, so no extra room is needed while typing. */
+  padding-bottom: 0;
+}
+
+.cal-track-modal-container .modal.cal-track-search-modal .cal-track-results {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
