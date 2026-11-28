@@ -541,17 +541,19 @@ function fitAboveKeyboard(modal) {
   const onFocus = (e) => {
     const el = e.target;
     if (!(el instanceof HTMLElement) || !el.matches(TYPING_FIELDS)) return;
-    // Room below the content only for a field the keyboard will cover. A
-    // field already clear of it (the search box) gets none, so there's
-    // nothing for iOS to scroll it away into.
-    const { field, keyboard } = measure(el);
-    modalEl.toggleClass('cal-track-typing', field.bottom > keyboard);
-    // Once the keyboard is up (it animates in), bring the field into view;
-    // check again a little later in case iOS scrolled after that.
+    // Once the keyboard is up and the modal has finished sliding in (both
+    // animate), add room below the content only for a field the keyboard
+    // covers, and bring it up. A field clear of the keyboard (the search box,
+    // a portion's amount) gets no room, so iOS has nothing to scroll it away
+    // into. Deciding at focus would measure a modal that's still sliding in,
+    // where every field looks low. Check again a little later in case iOS
+    // scrolled after that.
     clearTimers();
     timers = [
       window.setTimeout(() => {
         fit();
+        const { field, keyboard } = measure(el);
+        modalEl.toggleClass('cal-track-typing', field.bottom > keyboard);
         bringIntoView(el, { down: true });
       }, 300),
       window.setTimeout(() => bringIntoView(el, { down: false }), 700),
