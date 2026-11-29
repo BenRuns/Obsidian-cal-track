@@ -66,10 +66,6 @@ function fitAboveKeyboard(modal) {
     const covered = vv ? Math.max(0, window.innerHeight - vv.height - vv.offsetTop) : 0;
     containerEl.setCssProps({ '--cal-track-keyboard': `${Math.round(covered)}px` });
   };
-  // A modal slides in for about this long after opening; fields measured
-  // before then all look low.
-  const opened = performance.now();
-  const SLIDE_IN_MS = 500;
   /** @type {number[]} */
   let timers = [];
   /** @type {number | undefined} */
@@ -93,15 +89,6 @@ function fitAboveKeyboard(modal) {
     // where every field looks low.
     clearTimers();
     settled = false;
-    // In a modal that has finished sliding in (you scrolled down to the field
-    // and tapped it), add the room right away if the field is low enough for
-    // the keyboard to cover it. iOS then scrolls the fields to show it, once,
-    // instead of shifting the whole screen up and back, which made the field
-    // drop under the keyboard and get scrolled up again (jitter).
-    if (performance.now() - opened > SLIDE_IN_MS) {
-      const { field, keyboard } = measure(el);
-      if (field.bottom > keyboard) modalEl.addClass('cal-track-typing');
-    }
     timers = [
       window.setTimeout(() => {
         fit();
