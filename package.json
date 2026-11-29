@@ -7,6 +7,8 @@
     "dev": "esbuild src/main.js --bundle --external:obsidian --format=cjs --outfile=main.js --watch",
     "lint": "biome check src test",
     "test": "node --test test/*.test.js",
+    "test:keyboard": "node --test test/browser/*.test.js",
+    "test:keyboard:obsidian": "node test/browser/obsidian-css.mjs",
     "demo": "node demo/build.js",
     "lint:obsidian": "eslint . --max-warnings=0"
   },
@@ -15,6 +17,7 @@
     "esbuild": "^0.28.1",
     "eslint": "^9.39.5",
     "eslint-plugin-obsidianmd": "^0.4.2",
-    "obsidian": "^1.14.4"
+    "obsidian": "^1.14.4",
+    "playwright": "^1.63.0"
   }
 }
