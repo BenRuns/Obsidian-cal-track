@@ -4,8 +4,9 @@
 // stand-in for Obsidian's phone layout (obsidian-phone.css), runs the
 // plugin's own fitAboveKeyboard (src/keyboard.js), and plays out what iOS
 // does when you tap a field: the keyboard comes up over the bottom of the
-// screen and, where the modal can't scroll the field into view, iOS shifts
-// the screen up and later back. The visual viewport is a fake the test
+// screen and iOS may shift the screen up to show the field, and later back.
+// The plugin scrolls nothing itself; it adds room below the fields so you
+// can scroll a low field up above the keyboard. The visual viewport is a fake the test
 // drives, since a desktop browser has no on-screen keyboard.
 //
 //   npm run test:keyboard            with the stand-in layout
@@ -125,6 +126,7 @@ async function tap(field, how = {}) {
       // You scroll the list down to reach the field (all the way, for the
       // last ones), then tap it.
       content.scrollTop = input.getBoundingClientRect().bottom > innerHeight / 2 ? 1e6 : 0;
+      const scrollBefore = content.scrollTop;
       input.focus({ preventScroll: true });
       await sleep(60);
       document.documentElement.style.setProperty('--keyboard-height', `${keyboardHeight}px`);
@@ -146,6 +148,10 @@ async function tap(field, how = {}) {
       }
       await sleep(2000);
 
+      // Whether anything scrolled the fields by itself, then whether you can
+      // scroll the field up above the keyboard.
+      const scrolledBy = Math.round(content.scrollTop - scrollBefore);
+      content.scrollTop = 1e6;
       const r = input.getBoundingClientRect();
       // What's on screen, in page coordinates: from the top of the visual
       // viewport down to the keyboard.
@@ -157,7 +163,7 @@ async function tap(field, how = {}) {
         visibleTop,
         visibleBottom,
         shifted,
-        scrollTop: Math.round(content.scrollTop),
+        scrolledBy,
         typing: modalEl.classList.contains('cal-track-typing'),
       };
     },
@@ -167,12 +173,18 @@ async function tap(field, how = {}) {
   return result;
 }
 
-/** @param {Awaited<ReturnType<typeof tap>>} r */
-function assertVisible(r) {
+/**
+ * Nothing scrolled by itself, and the fields scroll far enough to bring the
+ * field above the keyboard: scrolled all the way, its bottom is above the
+ * keyboard (it may go on past the top; anywhere between is in view).
+ * @param {Awaited<ReturnType<typeof tap>>} r
+ */
+function assertScrollable(r) {
+  assert.equal(r.scrolledBy, 0, `the fields scrolled ${r.scrolledBy} px by themselves`);
   assert.ok(
-    r.top >= r.visibleTop && r.bottom <= r.visibleBottom,
-    `field at ${r.top}–${r.bottom}, visible ${r.visibleTop}–${r.visibleBottom} ` +
-      `(shifted ${r.shifted}, scrolled ${r.scrollTop})`,
+    r.bottom <= r.visibleBottom,
+    `scrolled all the way, field bottom at ${r.bottom}, keyboard at ${r.visibleBottom} ` +
+      `(shifted ${r.shifted})`,
   );
 }
 
@@ -195,32 +207,39 @@ describe(`Custom food on a phone (${process.env.OBSIDIAN_APP_CSS ? "Obsidian's C
   });
 
   test('Fat: the keyboard covers it, the screen does not shift', async () => {
-    assertVisible(await tap('Fat (g)'));
+    assertScrollable(await tap('Fat (g)'));
   });
 
   test("Fat: the visual viewport doesn't report the keyboard", async () => {
-    assertVisible(await tap('Fat (g)', { viewportReportsKeyboard: false }));
+    assertScrollable(await tap('Fat (g)', { viewportReportsKeyboard: false }));
   });
 
   test('Fat: iOS shifts the screen up to show it and leaves it there', async () => {
-    assertVisible(await tap('Fat (g)', { shift: 'stays' }));
+    const r = await tap('Fat (g)', { shift: 'stays' });
+    assert.equal(r.scrolledBy, 0);
   });
 
-  // The bug from 2026-11-28: the check 300 ms after focus saw Fat on the
-  // shifted screen and did nothing; when iOS shifted back, Fat was under the
-  // keyboard.
+  // Where the visual viewport reports the keyboard, the modal shrinks to sit
+  // above it, so the fields can scroll Fat up even without the room.
   test('Fat: iOS shifts the screen up, then back after 0.5 s', async () => {
-    assertVisible(await tap('Fat (g)', { shift: 'back', shiftBackAfter: 500 }));
+    assertScrollable(await tap('Fat (g)', { shift: 'back', shiftBackAfter: 500 }));
   });
 
   test('Fat: iOS shifts the screen up, then back after 0.9 s', async () => {
-    assertVisible(await tap('Fat (g)', { shift: 'back', shiftBackAfter: 900 }));
+    assertScrollable(await tap('Fat (g)', { shift: 'back', shiftBackAfter: 900 }));
+  });
+
+  // Where it doesn't (Obsidian on iOS), only the room lets you scroll Fat up,
+  // so it has to be there after iOS shifts the screen up and back.
+  test("Fat: iOS shifts the screen up and back, the viewport doesn't report the keyboard", async () => {
+    assertScrollable(
+      await tap('Fat (g)', { shift: 'back', shiftBackAfter: 500, viewportReportsKeyboard: false }),
+    );
   });
 
   test('Name, clear of the keyboard, gets no room and does not move', async () => {
     const r = await tap('Name');
-    assertVisible(r);
     assert.equal(r.typing, false);
-    assert.equal(r.scrollTop, 0);
+    assert.equal(r.scrolledBy, 0);
   });
 });
