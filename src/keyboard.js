@@ -21,8 +21,9 @@ function keyboardTop({ innerHeight, viewTop, viewHeight }) {
 // On phones the on-screen keyboard covers the bottom of the screen, often
 // without the page getting shorter or the visual viewport saying so (Obsidian
 // on iOS), so fields low in a modal end up under it with nothing below them
-// to scroll into. While such a field has focus, the modal gets room below its
-// content, so you can scroll the field up above the keyboard. Nothing is
+// to scroll into. While a field has focus and the keyboard covers part of
+// the modal, the modal gets room below its content, so you can scroll any
+// field up above the keyboard, not just the focused one. Nothing is
 // scrolled for you: moving the field automatically fought with iOS's own
 // scrolling and made it jump. Where the visual viewport does report the
 // keyboard (--cal-track-keyboard), the modal also stays above it.
@@ -51,18 +52,17 @@ function fitAboveKeyboard(modal) {
       ? el
       : null;
   };
-  // Adds the room if the keyboard covers the focused field. Only ever adds
-  // while a field has focus: taking the room away would drop a field you
+  // Adds the room if the keyboard covers part of the modal, while a field
+  // has focus. Only ever adds: taking the room away would drop a field you
   // just scrolled up into it.
   const addRoomIfCovered = () => {
-    const el = focused();
-    if (!el) return;
+    if (!focused()) return;
     const keyboard = keyboardTop({
       innerHeight: window.innerHeight,
       viewTop: vv?.offsetTop ?? 0,
       viewHeight: vv?.height ?? window.innerHeight,
     });
-    if (el.getBoundingClientRect().bottom > keyboard) modalEl.addClass('cal-track-typing');
+    if (modalEl.getBoundingClientRect().bottom > keyboard) modalEl.addClass('cal-track-typing');
   };
   /** @type {number | undefined} */
   let timer;

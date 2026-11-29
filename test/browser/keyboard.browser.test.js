@@ -95,7 +95,7 @@ after(async () => {
  * Opens the modal on an iPhone-sized screen, scrolls to the field and taps
  * it, then brings up the keyboard.
  * @param {string} field
- * @param {{ shift?: 'none' | 'stays' | 'back', shiftBackAfter?: number, viewportReportsKeyboard?: boolean }} how
+ * @param {{ shift?: 'none' | 'stays' | 'back', shiftBackAfter?: number, viewportReportsKeyboard?: boolean, thenScrollTo?: string }} how
  *   shift: whether iOS shifts the screen up to show the field, and whether it
  *   shifts back. viewportReportsKeyboard: whether the visual viewport gets
  *   shorter for the keyboard (in Obsidian on iOS it may not).
@@ -152,7 +152,10 @@ async function tap(field, how = {}) {
       // scroll the field up above the keyboard.
       const scrolledBy = Math.round(content.scrollTop - scrollBefore);
       content.scrollTop = 1e6;
-      const r = input.getBoundingClientRect();
+      const target = how.thenScrollTo
+        ? document.querySelector(`[data-name="${how.thenScrollTo}"]`)
+        : input;
+      const r = target.getBoundingClientRect();
       // What's on screen, in page coordinates: from the top of the visual
       // viewport down to the keyboard.
       const visibleTop = vv.offsetTop;
@@ -237,9 +240,12 @@ describe(`Custom food on a phone (${process.env.OBSIDIAN_APP_CSS ? "Obsidian's C
     );
   });
 
-  test('Name, clear of the keyboard, gets no room and does not move', async () => {
-    const r = await tap('Name');
-    assert.equal(r.typing, false);
-    assert.equal(r.scrolledBy, 0);
+  // The bug from 2026-11-28: with Name focused there was no room, so where
+  // the keyboard isn't reported you couldn't scroll down to Fat.
+  test('Name focused: it does not move, and you can scroll down to Fat', async () => {
+    for (const viewportReportsKeyboard of [false, true]) {
+      const r = await tap('Name', { viewportReportsKeyboard, thenScrollTo: 'Fat (g)' });
+      assertScrollable(r);
+    }
   });
 });
