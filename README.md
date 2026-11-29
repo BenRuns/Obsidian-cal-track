@@ -267,12 +267,16 @@ Nothing else leaves your device. Cal Track has no analytics, telemetry, ads or a
 npm install
 npm run build           # → main.js
 npm test                # units, parsers, CSV log, daily notes
+npm run test:keyboard   # phone keyboard handling, in Chromium (npx playwright install chromium first)
+npm run test:keyboard:obsidian  # the same against Obsidian's own CSS (downloads the current release)
 npm run lint            # Biome
 npm run lint:obsidian   # Obsidian's plugin guidelines, as its automated review checks them
 npm run demo            # → demo/dist/cal-track-demo.html, a browser demo with sample foods
 ```
 
 The database parsers are tested against fixtures in the documented USDA and Open Food Facts response formats (`test/food.test.js`).
+
+The keyboard tests (`test/browser/`) lay out a modal with `obsidian-phone.css`, a stand-in for Obsidian's phone layout written for the tests, and play out what iOS does when you tap a field low in a modal. Obsidian's CSS isn't committed, since it isn't ours to redistribute; `test:keyboard:obsidian` downloads it into `.cache/` (ignored by git) to check that the stand-in still matches.
 
 ## Disclaimer
 
