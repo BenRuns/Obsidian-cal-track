@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
 
 - **Fields under the keyboard on phones:** while you're typing and the keyboard covers part of a window, there's room to scroll any field (Fat in Custom food) up above it. Fields are no longer scrolled for you, which made them jump.
 - **Look up food on phones:** the search box stays at the top while you scroll the results, so you can search again without scrolling back up.
