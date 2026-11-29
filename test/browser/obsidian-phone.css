@@ -1,0 +1,90 @@
+/* A stand-in for how Obsidian lays out a modal on a phone, written for these
+   tests (not copied from Obsidian). What the keyboard handling depends on:
+
+   - The modal is a flex column as wide as the screen and at most as tall.
+   - .modal-content is the part that scrolls, not the modal.
+   - Setting rows put the name above a full-width field.
+   - Obsidian's native side sets --keyboard-height, but modals don't shrink
+     for it: the keyboard covers the bottom of the modal.
+
+   npm run test:keyboard:obsidian checks this against Obsidian's own CSS. */
+
+:root {
+  --keyboard-height: 0px;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  font:
+    16px / 1.4 -apple-system,
+    system-ui,
+    sans-serif;
+}
+
+.modal-container {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.modal-bg {
+  position: absolute;
+  inset: 0;
+  background: rgb(0 0 0 / 0.3);
+}
+
+.modal {
+  position: relative;
+  box-sizing: border-box;
+  width: 100vw;
+  max-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  background: white;
+}
+
+.modal-header {
+  padding: 24px 20px 16px;
+  text-align: center;
+}
+
+.modal-content {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  padding: 16px;
+}
+
+.setting-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 12px 0;
+  border-top: 1px solid #ddd;
+}
+
+.setting-item-description {
+  color: #666;
+  font-size: 13px;
+}
+
+.setting-item-control {
+  width: 100%;
+}
+
+.setting-item-control input,
+.setting-item-control button {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0;
+  padding: 8px;
+  font: inherit;
+}
