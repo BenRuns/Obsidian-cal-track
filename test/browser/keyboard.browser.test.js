@@ -94,7 +94,7 @@ after(async () => {
  * Opens the modal on an iPhone-sized screen, scrolls to the field and taps
  * it, then brings up the keyboard.
  * @param {string} field
- * @param {{ shift?: 'none' | 'stays' | 'back', shiftBackAfter?: number, viewportReportsKeyboard?: boolean, tapAfter?: number }} how
+ * @param {{ shift?: 'none' | 'stays' | 'back', shiftBackAfter?: number, viewportReportsKeyboard?: boolean, tapAfter?: number, arrow?: boolean }} how
  *   shift: whether iOS shifts the screen up to show the field, and whether it
  *   shifts back. viewportReportsKeyboard: whether the visual viewport gets
  *   shorter for the keyboard (in Obsidian on iOS it may not).
@@ -141,24 +141,28 @@ async function tap(field, how = {}) {
       // reach the field (all the way, for the last ones), then tap it.
       await sleep(how.tapAfter ?? 800);
       content.scrollTop = input.getBoundingClientRect().bottom > innerHeight / 2 ? 1e6 : 0;
-      input.focus({ preventScroll: true });
       requestAnimationFrame(sample);
+      await sleep(50);
+      // A finger lifted off the field (arrow: true is the ∨ button above the
+      // keyboard instead, which only moves focus).
+      if (!how.arrow) {
+        const box = input.getBoundingClientRect();
+        const at = { clientX: box.left + 10, clientY: box.top + 10, bubbles: true };
+        input.dispatchEvent(new PointerEvent('pointerdown', at));
+        input.dispatchEvent(new PointerEvent('pointerup', at));
+      }
+      input.focus({ preventScroll: true });
       await sleep(60);
       document.documentElement.style.setProperty('--keyboard-height', `${keyboardHeight}px`);
       const reports = how.viewportReportsKeyboard ?? true;
       if (reports) vv.height = keyboardTop;
       let shifted = 0;
       if (how.shift && how.shift !== 'none') {
-        // iOS first scrolls the fields as far as they go to show the field,
-        // then shifts the screen up for what's left (never more than the
-        // keyboard's height).
+        // If the keyboard would cover the field, iOS shifts the whole screen
+        // up to show it (never more than the keyboard's height). On a phone
+        // it does this even when the fields could scroll instead.
         const needed = Math.round(input.getBoundingClientRect().bottom - keyboardTop + 12);
-        if (needed > 0) {
-          const before = content.scrollTop;
-          content.scrollTop = before + needed;
-          const left = needed - (content.scrollTop - before);
-          shifted = Math.min(keyboardHeight, Math.max(0, left));
-        }
+        shifted = Math.min(keyboardHeight, Math.max(0, needed));
         vv.offsetTop = shifted;
       }
       changed();
@@ -193,6 +197,7 @@ async function tap(field, how = {}) {
         typing: modalEl.classList.contains('cal-track-typing'),
         scrollCalls,
         reversals,
+        trace: trace.filter((v, i) => i === 0 || v !== trace[i - 1]).join(' '),
       };
     },
     { field, how },
@@ -253,15 +258,16 @@ describe(`Custom food on a phone (${process.env.OBSIDIAN_APP_CSS ? "Obsidian's C
 
   // The jitter from 2026-11-28: iOS shifted the screen up, then back, so Fat
   // went up, dropped under the keyboard, and was scrolled up again.
-  test('Fat moves one way only: no jitter', async () => {
-    for (const how of [{ shift: 'back' }, { shift: 'stays' }, {}]) {
+  test('Fat moves up once: no jitter, no screen shift', async () => {
+    for (const how of [{ shift: 'back' }, { shift: 'stays' }, {}, { shift: 'back', arrow: true }]) {
       const r = await tap('Fat (g)', /** @type {any} */ (how));
       assertVisible(r);
       assert.equal(
         r.reversals,
         0,
-        `${JSON.stringify(how)}: changed direction ${r.reversals} times`,
+        `${JSON.stringify(how)}: changed direction ${r.reversals} times: ${r.trace}`,
       );
+      assert.equal(r.shifted, 0, `${JSON.stringify(how)}: iOS shifted the screen ${r.shifted} px`);
     }
   });
 
