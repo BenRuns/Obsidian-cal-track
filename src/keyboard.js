@@ -93,18 +93,20 @@ function fitAboveKeyboard(modal) {
     // where every field looks low.
     clearTimers();
     settled = false;
-    // Before iOS shows the keyboard, move a low field up (see prepare),
-    // unless the tap on it just did.
-    const prepared = preparedEl === el || prepare(el);
-    preparedEl = null;
+    // In a modal that has finished sliding in (you scrolled down to the field
+    // and tapped it), add the room right away if the field is low enough for
+    // the keyboard to cover it. iOS then scrolls the fields to show it, once,
+    // instead of shifting the whole screen up and back, which made the field
+    // drop under the keyboard and get scrolled up again (jitter).
+    if (performance.now() - opened > SLIDE_IN_MS) {
+      const { field, keyboard } = measure(el);
+      if (field.bottom > keyboard) modalEl.addClass('cal-track-typing');
+    }
     timers = [
       window.setTimeout(() => {
         fit();
         const { field, keyboard } = measure(el);
-        // Room added on the tap stays: taking it away would drop the field
-        // that was just moved up into it.
-        if (field.bottom > keyboard) modalEl.addClass('cal-track-typing');
-        else if (!prepared) modalEl.removeClass('cal-track-typing');
+        modalEl.toggleClass('cal-track-typing', field.bottom > keyboard);
         bringIntoView(el);
         settled = true;
       }, 300),
@@ -114,45 +116,6 @@ function fitAboveKeyboard(modal) {
       window.setTimeout(() => keepInView(el), 700),
       window.setTimeout(() => keepInView(el), 1200),
     ];
-  };
-  // In a modal that has finished sliding in, a field the keyboard is about
-  // to cover gets the room below it and is moved up at once, from where it
-  // is, before the keyboard opens. Left alone, iOS shifts the whole screen up
-  // to show it, then back, so the field drops back down before being
-  // scrolled up (jitter). A modal still sliding in (a portion's amount,
-  // focused as the modal opens) waits for the check at 300 ms instead.
-  /** @type {HTMLElement | null} the field the last tap moved up */
-  let preparedEl = null;
-  /**
-   * @param {HTMLElement} el
-   * @returns {boolean} whether it added room and moved the field
-   */
-  const prepare = (el) => {
-    if (performance.now() - opened <= SLIDE_IN_MS) return false;
-    const { field, keyboard } = measure(el);
-    if (field.bottom <= keyboard) return false;
-    modalEl.addClass('cal-track-typing');
-    bringIntoView(el, { now: true });
-    return true;
-  };
-  // Lifting a finger off a field, before it gets focus: the earliest point to
-  // move it. Not when the finger moved (scrolling the list) or the field
-  // already has focus (moving the cursor).
-  /** @type {{ x: number, y: number } | null} */
-  let down = null;
-  /** @param {PointerEvent} e */
-  const onPointerDown = (e) => {
-    down = { x: e.clientX, y: e.clientY };
-  };
-  /** @param {PointerEvent} e */
-  const onPointerUp = (e) => {
-    const el = e.target;
-    const start = down;
-    down = null;
-    if (!(el instanceof HTMLElement) || !el.matches(TYPING_FIELDS)) return;
-    if (el === activeDocument.activeElement || !start) return;
-    if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > 10) return;
-    preparedEl = prepare(el) ? el : null;
   };
   // After the first check: keeps the focused field between the top of the
   // screen and the keyboard. Room is only ever added here, never taken away,
@@ -196,13 +159,9 @@ function fitAboveKeyboard(modal) {
   // button) up under the status bar. The target is worked out from where the
   // field is now, so checking again during a smooth scroll aims at the same
   // place rather than scrolling twice as far.
-  // now: jump there at once (before focus, ahead of iOS), not smoothly.
-  /**
-   * @param {HTMLElement} el
-   * @param {{ now?: boolean }} [options]
-   */
-  const bringIntoView = (el, { now = false } = {}) => {
-    if (!now && activeDocument.activeElement !== el) return;
+  /** @param {HTMLElement} el */
+  const bringIntoView = (el) => {
+    if (activeDocument.activeElement !== el) return;
     let box = el.parentElement;
     while (box && box !== modalEl && !scrolls(box)) box = box.parentElement;
     const area = box && modalEl.contains(box) ? box : modalEl;
@@ -214,8 +173,7 @@ function fitAboveKeyboard(modal) {
       viewTop,
       keyboardTop: keyboard,
     });
-    if (offset)
-      area.scrollTo({ top: area.scrollTop + offset, behavior: now ? 'instant' : 'smooth' });
+    if (offset) area.scrollTo({ top: area.scrollTop + offset, behavior: 'smooth' });
   };
   // Focus moving from one field to the next fires focusout then focusin, so
   // wait a moment before deciding the keyboard is gone.
@@ -234,8 +192,6 @@ function fitAboveKeyboard(modal) {
   };
   vv?.addEventListener('resize', onViewport);
   vv?.addEventListener('scroll', onViewport);
-  modalEl.addEventListener('pointerdown', onPointerDown, true);
-  modalEl.addEventListener('pointerup', onPointerUp, true);
   modalEl.addEventListener('focusin', onFocus);
   modalEl.addEventListener('focusout', onBlur);
   fit();
@@ -243,8 +199,6 @@ function fitAboveKeyboard(modal) {
     clearTimers();
     vv?.removeEventListener('resize', onViewport);
     vv?.removeEventListener('scroll', onViewport);
-    modalEl.removeEventListener('pointerdown', onPointerDown, true);
-    modalEl.removeEventListener('pointerup', onPointerUp, true);
     modalEl.removeEventListener('focusin', onFocus);
     modalEl.removeEventListener('focusout', onBlur);
   };
