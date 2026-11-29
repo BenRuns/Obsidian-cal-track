@@ -533,9 +533,14 @@ function fitAboveKeyboard(modal) {
   };
   /** @type {number[]} */
   let timers = [];
+  /** @type {number | undefined} */
+  let viewportTimer;
+  // Whether the first check after focus has run.
+  let settled = false;
   const clearTimers = () => {
     for (const t of timers) window.clearTimeout(t);
     timers = [];
+    window.clearTimeout(viewportTimer);
   };
   /** @param {FocusEvent} e */
   const onFocus = (e) => {
@@ -546,18 +551,50 @@ function fitAboveKeyboard(modal) {
     // covers, and bring it up. A field clear of the keyboard (the search box,
     // a portion's amount) gets no room, so iOS has nothing to scroll it away
     // into. Deciding at focus would measure a modal that's still sliding in,
-    // where every field looks low. Check again a little later in case iOS
-    // scrolled after that.
+    // where every field looks low.
     clearTimers();
+    settled = false;
     timers = [
       window.setTimeout(() => {
         fit();
         const { field, keyboard } = measure(el);
         modalEl.toggleClass('cal-track-typing', field.bottom > keyboard);
-        bringIntoView(el, { down: true });
+        bringIntoView(el);
+        settled = true;
       }, 300),
-      window.setTimeout(() => bringIntoView(el, { down: false }), 700),
+      // iOS can still be scrolling or panning the screen after that, most of
+      // all for the last field (Fat in Custom food), which has nothing below
+      // it to scroll into until the room is added. Check again.
+      window.setTimeout(() => keepInView(el), 700),
+      window.setTimeout(() => keepInView(el), 1200),
     ];
+  };
+  // After the first check: keeps the focused field between the top of the
+  // screen and the keyboard. Room is only ever added here, never taken away,
+  // since taking it away would drop a field that was just scrolled up.
+  /** @param {HTMLElement} el */
+  const keepInView = (el) => {
+    if (activeDocument.activeElement !== el) return;
+    fit();
+    const { field, keyboard } = measure(el);
+    if (field.bottom > keyboard) modalEl.addClass('cal-track-typing');
+    bringIntoView(el);
+  };
+  // The keyboard opening, closing or changing height, or iOS panning the
+  // screen, after the first check: check the focused field again.
+  const onViewport = () => {
+    fit();
+    if (!settled) return;
+    window.clearTimeout(viewportTimer);
+    viewportTimer = window.setTimeout(() => {
+      const active = activeDocument.activeElement;
+      if (
+        active instanceof HTMLElement &&
+        modalEl.contains(active) &&
+        active.matches(TYPING_FIELDS)
+      )
+        keepInView(active);
+    }, 150);
   };
   /** @param {HTMLElement} el */
   const measure = (el) => {
@@ -571,13 +608,11 @@ function fitAboveKeyboard(modal) {
   };
   // Scrolls only the modal's own scrolling area. scrollIntoView would also
   // scroll Obsidian's page behind it, pushing the whole modal (and its close
-  // button) up under the status bar. down: false only brings back a field
-  // that went off the top, so a smooth scroll still under way isn't doubled.
-  /**
-   * @param {HTMLElement} el
-   * @param {{ down: boolean }} options
-   */
-  const bringIntoView = (el, { down }) => {
+  // button) up under the status bar. The target is worked out from where the
+  // field is now, so checking again during a smooth scroll aims at the same
+  // place rather than scrolling twice as far.
+  /** @param {HTMLElement} el */
+  const bringIntoView = (el) => {
     if (activeDocument.activeElement !== el) return;
     let box = el.parentElement;
     while (box && box !== modalEl && !scrolls(box)) box = box.parentElement;
@@ -590,8 +625,7 @@ function fitAboveKeyboard(modal) {
       viewTop,
       keyboardTop: keyboard,
     });
-    if (offset < 0 || (down && offset > 0))
-      area.scrollTo({ top: area.scrollTop + offset, behavior: 'smooth' });
+    if (offset) area.scrollTo({ top: area.scrollTop + offset, behavior: 'smooth' });
   };
   // Focus moving from one field to the next fires focusout then focusin, so
   // wait a moment before deciding the keyboard is gone.
@@ -608,15 +642,15 @@ function fitAboveKeyboard(modal) {
         modalEl.removeClass('cal-track-typing');
     }, 50);
   };
-  vv?.addEventListener('resize', fit);
-  vv?.addEventListener('scroll', fit);
+  vv?.addEventListener('resize', onViewport);
+  vv?.addEventListener('scroll', onViewport);
   modalEl.addEventListener('focusin', onFocus);
   modalEl.addEventListener('focusout', onBlur);
   fit();
   return () => {
     clearTimers();
-    vv?.removeEventListener('resize', fit);
-    vv?.removeEventListener('scroll', fit);
+    vv?.removeEventListener('resize', onViewport);
+    vv?.removeEventListener('scroll', onViewport);
     modalEl.removeEventListener('focusin', onFocus);
     modalEl.removeEventListener('focusout', onBlur);
   };
