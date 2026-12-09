@@ -252,13 +252,36 @@ function parseOffProduct(p) {
     id: `off:${p.code}`,
     source: 'off',
     name: String(p.product_name || '').trim(),
-    // A comma-separated string from the product API, a list from Search-a-licious.
-    brand: (Array.isArray(p.brands) ? p.brands.join(',') : String(p.brands || ''))
-      .split(',')[0]
-      .trim(),
+    brand: offBrandName(p.brands),
     per100g,
     portions: dedupePortions(portions),
   };
+}
+
+// A comma-separated string from the product API, a list of tags from
+// Search-a-licious: "xx:trader-joe-s", sometimes beside the typed form
+// ("xx:Trader joe"). The first typed-looking entry wins; otherwise the first
+// tag is made readable ("trader-joe-s" → "Trader Joe's").
+/** @param {unknown} brands */
+function offBrandName(brands) {
+  if (!Array.isArray(brands))
+    return String(brands || '')
+      .split(',')[0]
+      .trim();
+  const list = brands
+    .map((b) =>
+      String(b)
+        .trim()
+        .replace(/^[a-z]{2}:/, ''),
+    )
+    .filter(Boolean);
+  const typed = list.find((b) => /[A-Z\s]/.test(b));
+  if (typed || !list.length) return typed || '';
+  return list[0]
+    .replace(/-s(?=-|$)/g, "'s")
+    .split('-')
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(' ');
 }
 
 /** @param {OffSearchJson | null | undefined} json */

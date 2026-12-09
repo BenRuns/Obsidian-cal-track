@@ -240,10 +240,43 @@ async function getUsdaFood(request, fdcId, apiKey, { retryDelays = USDA_RETRY_DE
   return parseUsdaFood(json);
 }
 
+// Open Food Facts indexes brands as tags: "Trader Joe's" is stored as
+// "xx:trader-joe-s" (lowercase, punctuation → dashes), and some entries keep
+// the typed form ("xx:Trader joe"). The same company is often spread over a
+// few spellings, so the filter accepts the usual ones: with and without the
+// apostrophe-s ("trader-joe-s", "trader-joes", "trader-joe").
+/** @param {string} brand */
+function offBrandTag(brand) {
+  return brand
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, '-')
+    .replace(/^-|-$/g, '');
+}
+
+/** @param {string} brand */
+function offBrandFilter(brand) {
+  const b = brand.trim().replace(/"/g, '');
+  const tag = offBrandTag(b);
+  if (!tag) return '';
+  const tags = new Set([
+    tag,
+    tag.replace(/-s(?=-|$)/g, 's'), // trader-joe-s → trader-joes
+    tag.replace(/-s(?=-|$)/g, ''), // trader-joe-s → trader-joe
+    tag.replace(/(\p{L}{2,})s(?=-|$)/gu, '$1-s'), // trader-joes → trader-joe-s
+  ]);
+  const values = [...[...tags].map((t) => `xx:${t}`), `xx:${b}`];
+  const terms = [...new Set(values)].map((v) => `brands:"${v}"`);
+  return terms.length > 1 ? `(${terms.join(' OR ')})` : terms[0];
+}
+
 // Search-a-licious first; the classic search only if it fails for a reason
 // other than rate limiting (being rate limited, a second request won't help).
-// A brand is a brands:"…" filter there; the classic search has no filter for
-// it, so the brand joins the search terms.
+// A brand is a brands filter there (see offBrandFilter); when the filter
+// finds nothing on the first page, the brand is searched as plain words
+// instead, with that brand's products first. The classic search has no
+// filter for it, so the brand joins the search terms.
 /**
  * @param {HttpRequest} request
  * @param {string} query
@@ -253,12 +286,9 @@ async function getUsdaFood(request, fdcId, apiKey, { retryDelays = USDA_RETRY_DE
 async function searchOffPage(request, query, { pageSize = PAGE_SIZE, page = 1, brand = '' } = {}) {
   const headers = { 'User-Agent': USER_AGENT };
   const b = brand.trim().replace(/"/g, '');
-  try {
-    const params = new URLSearchParams({
-      q: [query.trim(), b && `brands:"${b}"`].filter(Boolean).join(' '),
-      page_size: String(pageSize),
-      fields: OFF_FIELDS,
-    });
+  /** @param {string} q */
+  const searchalicious = async (q) => {
+    const params = new URLSearchParams({ q, page_size: String(pageSize), fields: OFF_FIELDS });
     if (page > 1) params.set('page', String(page));
     const json = /** @type {{ hits?: OffProductJson[], page_count?: number } | null} */ (
       await getJson(request, `${OFF_SEARCH}/search?${params}`, headers)
@@ -266,6 +296,21 @@ async function searchOffPage(request, query, { pageSize = PAGE_SIZE, page = 1, b
     return {
       foods: parseOffSearch({ products: json?.hits }),
       more: Number(json?.page_count) > page,
+    };
+  };
+  try {
+    const result = await searchalicious(
+      [query.trim(), offBrandFilter(b)].filter(Boolean).join(' '),
+    );
+    if (!b || page > 1 || result.foods.length) return result;
+    const loose = await searchalicious([query.trim(), b].filter(Boolean).join(' '));
+    const words = wordsOf(b);
+    /** @param {Food} f */
+    const ofBrand = (f) => brandMatches(f, words);
+    // No next page: page 2 would go back to the brand filter, which found nothing.
+    return {
+      foods: [...loose.foods.filter(ofBrand), ...loose.foods.filter((f) => !ofBrand(f))],
+      more: false,
     };
   } catch (e) {
     if (errorCode(e) === 'rate_limited') throw e;
@@ -431,6 +476,7 @@ export {
   getUsdaFood,
   lookupOffBarcode,
   lookupUsdaBarcode,
+  offBrandFilter,
   sameBarcode,
   searchAll,
   searchOff,

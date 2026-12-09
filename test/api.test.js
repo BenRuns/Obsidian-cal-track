@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import manifest from '../manifest.json' with { type: 'json' };
 import {
+  offBrandFilter,
   searchAll,
   searchOffPage,
   searchUsda,
@@ -355,13 +356,47 @@ test('a brand named in the query keeps its foods ahead of generic ones', async (
 
 test('Open Food Facts brand search uses a brands filter and pages', async () => {
   const { request, calls } = stub({
-    'https://search.openfoodfacts.org': { status: 200, json: { hits: [], page_count: 4 } },
+    'https://search.openfoodfacts.org': { status: 200, json: { hits: [offHit], page_count: 4 } },
   });
   const { more } = await searchOffPage(request, 'ice cream', { brand: "Ben & Jerry's", page: 2 });
   const url = new URL(calls[0]);
-  assert.equal(url.searchParams.get('q'), 'ice cream brands:"Ben & Jerry\'s"');
+  assert.equal(url.searchParams.get('q'), `ice cream ${offBrandFilter("Ben & Jerry's")}`);
   assert.equal(url.searchParams.get('page'), '2');
   assert.equal(more, true);
+});
+
+test('the Open Food Facts brand filter matches its brand tags and spellings', () => {
+  assert.equal(
+    offBrandFilter("Trader Joe's"),
+    '(brands:"xx:trader-joe-s" OR brands:"xx:trader-joes" OR brands:"xx:trader-joe" OR brands:"xx:Trader Joe\'s")',
+  );
+  // Typed without the apostrophe, the apostrophe-s tag is still matched.
+  assert.match(offBrandFilter('trader joes'), /brands:"xx:trader-joe-s"/);
+  assert.match(offBrandFilter('Nestlé'), /brands:"xx:nestle"/);
+  assert.equal(offBrandFilter('chobani'), 'brands:"xx:chobani"');
+  assert.equal(offBrandFilter('  '), '');
+});
+
+test('an Open Food Facts brand with no tagged products is searched as plain words', async () => {
+  const other = { ...offHit, code: '2', brands: ['xx:other'] };
+  const acme = { ...offHit, code: '3', brands: ['xx:acme-foods'] };
+  const { request, calls } = stub({
+    'https://search.openfoodfacts.org': (url) =>
+      new URL(url).searchParams.get('q').includes('brands:')
+        ? { status: 200, json: { hits: [], page_count: 0 } }
+        : { status: 200, json: { hits: [other, acme], page_count: 3 } },
+  });
+  const { foods, more } = await searchOffPage(request, 'oats', { brand: 'Acme' });
+  assert.equal(calls.length, 2);
+  assert.equal(new URL(calls[1]).searchParams.get('q'), 'oats Acme');
+  assert.deepEqual(
+    foods.map((f) => [f.id, f.brand]),
+    [
+      ['off:3', 'Acme Foods'],
+      ['off:2', 'Other'],
+    ],
+  );
+  assert.equal(more, false);
 });
 
 test('searchAll lists sources with more pages and skips barcode lookup with a brand', async () => {
