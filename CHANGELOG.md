@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Search by brand or company:** Open Food Facts results show up again when a brand is filled in. Its search now stores brands as tags ("trader-joe-s"), which the old filter never matched; spellings with and without the apostrophe (Trader Joe's, Trader Joes) find the same products, and a brand it has no tag for is searched as plain words. Brands show as names ("Trader Joe's") instead of tags ("xx:trader-joe-s").
+
 ## 0.3.0
 
 - **Fields under the keyboard on phones:** while you're typing and the keyboard covers part of a window, there's room to scroll any field (Fat in Custom food) up above it. Fields are no longer scrolled for you, which made them jump.
