@@ -164,6 +164,29 @@ function usdaBrandQuery(brand) {
     .join(' ');
 }
 
+// Words USDA's index leaves out; requiring one would match nothing.
+const USDA_STOP_WORDS = new Set(
+  'a an and are as at be but by for if in into is it no not of on or such that the their then there these they this to was will with'.split(
+    ' ',
+  ),
+);
+
+// With a brand, every food word must match too: USDA treats plain words as
+// optional, so "+brandName:chobani vanilla" lists everything Chobani makes.
+// They have to be in the description or category, since a plain +milk also
+// matches ingredient lists. Single characters ("2%") only affect the order.
+/** @param {string} query */
+function usdaFoodQuery(query) {
+  const words = query
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}']+/u)
+    .map((w) => w.replace(/^'+|'+$/g, ''))
+    .filter((w) => w && !USDA_STOP_WORDS.has(w));
+  return [...new Set(words)]
+    .map((w) => (w.length > 1 ? `+(description:${w} foodCategory:${w})` : w))
+    .join(' ');
+}
+
 // USDA ranks by relevance across all data types; generic foods (Foundation /
 // SR Legacy / Survey) are moved ahead of branded ones so "banana" lists the
 // fruit before banana-flavoured candy — unless the query names the brand
@@ -196,7 +219,7 @@ async function searchUsdaPage(
   const params = new URLSearchParams({ api_key: apiKey || 'DEMO_KEY' });
   /** @type {Record<string, unknown>} */
   const body = {
-    query: [brandQuery, query.trim()].filter(Boolean).join(' '),
+    query: brandQuery ? `${brandQuery} ${usdaFoodQuery(query)}`.trim() : query.trim(),
     pageSize,
     dataType: types,
   };
@@ -485,4 +508,5 @@ export {
   searchUsdaPage,
   USER_AGENT,
   usdaBrandQuery,
+  usdaFoodQuery,
 };

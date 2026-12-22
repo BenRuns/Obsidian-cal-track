@@ -9,6 +9,7 @@ import {
   searchUsdaPage,
   USER_AGENT,
   usdaBrandQuery,
+  usdaFoodQuery,
 } from '../src/api.js';
 
 const { version } = manifest;
@@ -299,9 +300,26 @@ test('USDA brand search queries the brand name field, Branded foods only', async
   const { request, requests } = stub({ 'https://api.nal.usda.gov': usdaOk });
   await searchUsda(request, 'granola', '', { brand: "Trader Joe's" });
   const body = JSON.parse(requests[0].body);
-  assert.equal(body.query, "+brandName:trader +brandName:joe's granola");
+  assert.equal(
+    body.query,
+    "+brandName:trader +brandName:joe's +(description:granola foodCategory:granola)",
+  );
   assert.deepEqual(body.dataType, ['Branded']);
   assert.equal(usdaBrandQuery(''), '');
+});
+
+test('USDA brand search requires every food word, skipping filler words', async () => {
+  const req = (w) => `+(description:${w} foodCategory:${w})`;
+  assert.equal(usdaFoodQuery('Yogurt with almonds, yogurt'), `${req('yogurt')} ${req('almonds')}`);
+  assert.equal(usdaFoodQuery('2% milk'), `2 ${req('milk')}`);
+  assert.equal(usdaFoodQuery('+(milk) "oat"'), `${req('milk')} ${req('oat')}`);
+  assert.equal(usdaFoodQuery(''), '');
+  // Brand only: that brand's products. No brand: the query as typed.
+  const { request, requests } = stub({ 'https://api.nal.usda.gov': usdaOk });
+  await searchUsda(request, '', '', { brand: 'Chobani' });
+  await searchUsda(request, 'yogurt with almonds', '');
+  assert.equal(JSON.parse(requests[0].body).query, '+brandName:chobani');
+  assert.equal(JSON.parse(requests[1].body).query, 'yogurt with almonds');
 });
 
 test('USDA paging sends pageNumber and reports more pages', async () => {

@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Search by brand or company:** Open Food Facts results show up again when a brand is filled in. Its search now stores brands as tags ("trader-joe-s"), which the old filter never matched; spellings with and without the apostrophe (Trader Joe's, Trader Joes) find the same products, and a brand it has no tag for is searched as plain words. Brands show as names ("Trader Joe's") instead of tags ("xx:trader-joe-s").
+- **Food and brand together:** USDA results now match both. Searching "yogurt" with the brand Trader Joe's used to list everything Trader Joe's sells, with the yogurts first.
 
 ## 0.3.0
 
