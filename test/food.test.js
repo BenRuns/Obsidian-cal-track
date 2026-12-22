@@ -239,3 +239,16 @@ test('displayName and nutrientsFor', () => {
   assert.deepEqual(nutrientsFor(f, 200), { kcal: 100, protein: 20, carbs: null, fat: 0 });
   assert.deepEqual(nutrientsFor(f, null), { kcal: null, protein: null, carbs: null, fat: null });
 });
+
+test('Open Food Facts brand tags are shown as brand names', () => {
+  const nutriments = { 'energy-kcal_100g': 100 };
+  /** @param {unknown} brands */
+  const brandOf = (brands) =>
+    parseOffSearch({ products: [{ code: '1', product_name: 'x', brands, nutriments }] })[0].brand;
+  assert.equal(brandOf(['xx:trader-joe-s']), "Trader Joe's");
+  assert.equal(brandOf(['xx:first-street']), 'First Street');
+  assert.equal(brandOf(['xx:chobani', 'xx:Chobani Flip']), 'Chobani Flip');
+  assert.equal(brandOf(['Quaker', 'Quaker Oats']), 'Quaker');
+  assert.equal(brandOf('Fage, Total'), 'Fage');
+  assert.equal(brandOf([]), '');
+});
